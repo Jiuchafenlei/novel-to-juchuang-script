@@ -1,17 +1,34 @@
-# 小说转火山剧创剧本
+# 羡阳短剧技能集
 
-[当前版 v1.2](novel-to-juchuang-script/SKILL.md) 将小说原文改编为分集纯文本剧本，配套脚本负责切分长篇、保存进度、清洗格式与检查对白。
+有小说原文，从「小说转剧本」开始。已有定稿，可以直接拆分镜或提取资产。三个技能分别安装，版本号独立。
 
-## 使用
+| 分类 | 当前版本 | 输入与交付 | 技能目录 |
+| --- | --- | --- | --- |
+| [小说转剧本](skills/novel-to-juchuang-script-v14/SKILL.md) | v1.4.3-A 稳定候选版 | 小说或已确认大纲 → 分集方案、火山剧创 TXT；支持只读审稿、指定集局修和断点恢复 | [novel-to-juchuang-script-v14](skills/novel-to-juchuang-script-v14/) |
+| [羡阳分镜](skills/xianyang-storyboard/SKILL.md) | v1.1.1 资产适配版 | 定稿剧本 → 执行分镜、生成卡与离线时间线预演；支持旧卡定位和校时 | [xianyang-storyboard](skills/xianyang-storyboard/) |
+| [羡阳资产](skills/xianyang-assets/SKILL.md) | v1.2 | 剧本或分镜 → 人物造型、场景、道具清单与逐卡参考；可按需准备即梦交接包 | [xianyang-assets](skills/xianyang-assets/) |
 
-1. 选择一个版本。默认使用根目录下的 [novel-to-juchuang-script](novel-to-juchuang-script/)，历史版本在 [versions](versions/)。
-2. 将所选的整个 `novel-to-juchuang-script` 目录放进支持 `SKILL.md` 的客户端技能目录，保留 `scripts/` 和 `references/`。各版技能名相同，不要把整个仓库作为一个技能安装。
-3. 使用有权改编的原文，按该版本的 `SKILL.md` 操作。配套脚本使用 Python 3。项目原文、断点和生成的剧本建议保存在仓库外。
+## 安装
 
-## 版本对照
+1. [下载仓库 ZIP](https://github.com/Jiuchafenlei/novel-to-juchuang-script/archive/refs/heads/main.zip)，解压后打开 [skills](skills/)。将需要的技能目录整体放入客户端的技能目录，例如 Codex 的 `~/.codex/skills/`。保留原目录名和文件结构。
+2. **使用资产脚本时，同时安装本仓库的分镜版。** `xianyang-assets` 和 `xianyang-storyboard` 必须在同一层级。此版分镜会逐镜核对可见素材，支持显式素材标记。
+3. 本地脚本使用 Python 3.10 或更高版本。资产图片检查与打包还需 Pillow，可用 `python -m pip install Pillow` 安装。只做文本改编、拆镜和清单提取无需生图服务。
+4. 资产说明中引用的 `new-api-image`、`jimeng-studio` 是可选的外部技能，不随本仓库分发。需要生图或同步即梦时才单独配置。请将原文、项目数据、密钥和交付稿保存在仓库外。
+
+## 调用示例
+
+- **小说转剧本**：「用羡阳 v1.4.3-A 沿用这份分集大纲，只写前两集，交付纯文本。」
+- **分镜**：「用羡阳分镜拆第 2 集，保留对白，检查跨卡动作是否接得上。」
+- **资产**：「用羡阳资产列出第 2 集的造型、场景和关键道具，标注出现的镜号，只做清单。」
+
+## 小说转剧本版本对照
+
+[原版 v1.2](novel-to-juchuang-script/) 及[历史版本](versions/) 保留原路径。v1.4 系列共用一个技能名，试用版和候选版只装其一。v1.2 及更早的版本也共用一个技能名，可任选其一与 v1.4 系列并存。
 
 | 版本与入口 | 主要区别 |
 | --- | --- |
+| [v1.4.3-A 稳定候选版](skills/novel-to-juchuang-script-v14/SKILL.md) | 核对集号、续写进度和原方案；支持从已确认的断点恢复到新目录。 |
+| [v1.4-A 试用版](versions/v1.4-A/novel-to-juchuang-script-v14/SKILL.md) | 支持原文溯源和只读审稿。局修后可逐字节核对指定集以外的内容是否保持不变。 |
 | [v1.2](novel-to-juchuang-script/SKILL.md) | 强化角色说话方式、自然口语及对白质检。 |
 | [v1.1](versions/v1.1/novel-to-juchuang-script/SKILL.md) | 加入分季切片、分题材规则、联合质检与评分。 |
 | [v1.0](versions/v1.0/novel-to-juchuang-script/SKILL.md) | 增加深度审查脚本和对白参考手册。 |

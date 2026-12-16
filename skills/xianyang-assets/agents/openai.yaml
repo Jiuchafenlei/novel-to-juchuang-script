@@ -1,0 +1,4 @@
+interface:
+  display_name: "羡阳资产"
+  short_description: "提取人物、场景和道具，原图分类保存到本地待审文件夹，按需接入即梦"
+  default_prompt: "用 $xianyang-assets 从定稿提取人物、场景和道具，用 Image 2.6 出图，原图放本地文件夹给我审，不裁切、不上传。"
