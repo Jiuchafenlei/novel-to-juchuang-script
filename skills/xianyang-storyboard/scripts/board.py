@@ -6,6 +6,8 @@ import sys
 from itertools import groupby
 from pathlib import Path
 
+from combat import tag_index
+import continuity
 from plan import assemble, read_source, require
 
 
@@ -57,7 +59,13 @@ def director(reel):
                 if s["ordinal"] == 1:
                     card = ep["cards"][s["card"] - 1]
                     out.append(f"#### 第 {card['card']} 卡 · {card['sec']:g} 秒")
-                out.append(f"**{s['id']}**　{clock(s['at'])}　{s['size']} / {s['angle']} / {s['move']}　{s['sec']:g} 秒")
+                label = ""
+                if s.get("combat"):
+                    detail = s["combat"]
+                    label = f"　打斗 · {detail['style']} · {detail['phase']}"
+                elif s.get("mode"):
+                    label = "　" + s["mode"]
+                out.append(f"**{s['id']}**　{clock(s['at'])}　{s['size']} / {s['angle']} / {s['move']}　{s['sec']:g} 秒{label}")
                 out.append(s["action"])
                 out.extend("> " + speech(d) for d in s["dialogue"])
                 out.append("声音　" + "　".join(filter(None, (s["voice"], s["sfx"]))))
@@ -70,6 +78,8 @@ def report(reel):
     out = [f"# {reel['title']}｜离线核对", "原稿 SHA256：" + reel["source_sha256"] + "\n\n设计 SHA256：" + reel["plan_sha256"],
            "已核：版本、场序、对白引用顺序与字符区间、动作行引用、镜头 ID、卡长和切点。"
            "未据此认证动作语义、素材、表演、录音、平台或成片。所有秒数均为排期。", *summary(reel)]
+    if reel.get("project_lock") or any(s.get("combat") for ep in reel["episodes"] for s in ep["shots"]):
+        out.append("\n" + continuity.status(reel))
     for ep in reel["episodes"]:
         out.append(f"\n## 第 {ep['ep']} 集\n")
         out.append("卡 / 子镜 | 剪辑秒 / 整卡秒 | 起幅 | 落幅\n---|---|---|---")
@@ -78,6 +88,16 @@ def report(reel):
             shots = list(items)
             out.append(f"{card} / {c['first']} 至 {c['last']} | {c['sec']:g} / {c['bill']} | "
                        + shots[0]["start"].replace("|", "／") + " | " + shots[-1]["end"].replace("|", "／"))
+        if any("combat" in s for s in ep["shots"]):
+            out.append("\n### 攻防与特效\n")
+            for mode, items in groupby(ep["shots"], lambda s: s.get("mode", "未标注")):
+                group = list(items)
+                span = group[0]["id"] + (" 至 " + group[-1]["id"] if len(group) > 1 else "")
+                out.append(f"- {span}　{mode}　{sum(s['sec'] for s in group):g} 秒")
+                if mode == "打斗":
+                    for s in group:
+                        c = s["combat"]
+                        out.append(f"  - {s['id']}　{c['style']} / {c['phase']}　{c['focus']} {c.get('fx','')}")
         out.append("\n### 待核与导演提醒")
         notes = [f"- {s['id']}　{msg}" for s in ep["shots"] for msg in [*s["issues"], s["note"]] if msg]
         out.extend(notes or ["没有自动提示；仍需人工读戏。"])
@@ -123,6 +143,20 @@ def asset_binder(refs, literals, *, visible=None, found=None):
         return pattern.sub(replace, text)
 
     return bind
+
+
+def shot_action(shot, group):
+    if not shot.get("combat"):
+        return shot["action"]
+    # Card headers already carry the first and last states. Keep internal blocking
+    # with the shot it belongs to, including the change of axis on group attacks.
+    parts = []
+    if shot is not group[0]:
+        parts.append("起态：" + shot["start"])
+    parts.append("动作：" + shot["action"])
+    if shot is not group[-1]:
+        parts.append("落态：" + shot["end"])
+    return " ".join(parts)
 
 
 def prompt(reel, target, mapping):
@@ -175,7 +209,7 @@ def prompt(reel, target, mapping):
                 duration = "@{{duration-" + f"{s['sec']:g}" + "}}" if dr else f"{s['sec']:g}秒"
                 out.extend(["", " | ".join([f"镜号：{s['ordinal']}", f"场次：{s['scene']}", refs[s["place"]],
                                            duration, s["size"], s["angle"], s["move"],
-                                           bind(s["action"]), "备注：" + (bind(s["voice"]) or "无")])])
+                                           bind(shot_action(s, group)), "备注：" + (bind(s["voice"]) or "无")])])
                 dialogue = []
                 for d in s["dialogue"]:
                     name = refs.get(d["speaker"], d["speaker"]) if d["speaker"] in s["people"] else d["speaker"]
@@ -193,14 +227,13 @@ def prompt(reel, target, mapping):
 
 
 def render(reel, formats, bindings):
-    files = {"核对.md": report(reel), "时间线.json": dump(reel)}
+    files = {"核对.md": report(reel)}
+    if "timeline" in formats:
+        files["时间线.json"] = dump(reel)
+    if "project_lock" in reel:
+        files[continuity.LOCK_NAME] = dump(reel["project_lock"])
     if "director" in formats:
         files["导演分镜.md"] = director(reel)
-    if "preview" in formats:
-        template = (Path(__file__).resolve().parents[1] / "assets/rehearsal.html").read_text("utf-8")
-        require(template.count("__REEL_JSON__") == 1, "预演模板损坏")
-        payload = dump(reel).replace("<", "\\u003c")
-        files["剪辑预演.html"] = template.replace("__REEL_JSON__", payload)
     for target, name in (("dramart", "剧创"), ("jimeng", "即梦")):
         if target in formats:
             mapping = bindings[target] if bindings is not None else None
@@ -210,49 +243,47 @@ def render(reel, formats, bindings):
     return files
 
 
-def review_marks(reel, saved):
-    for key in ("source_sha256", "plan_sha256"):
-        require(saved.get(key) and saved[key] == reel[key], "打点版本不匹配，需先找回对应时间线")
-    index = {s["id"]: s for ep in reel["episodes"] for s in ep["shots"]}
-    last = {ep["shots"][-1]["id"] for ep in reel["episodes"]}
-    result = []
-    for m in saved["marks"]:
-        s = index[m["id"]]
-        require(all(m[k] == s[k] for k in ("ep", "scene", "card")), "打点位置与镜号不符")
-        end = s["at"] + s["sec"]
-        require(s["at"] <= m["sec"] < end or (s["id"] in last and m["sec"] == end),
-                "打点已超出该镜时间，切点归下一镜，仅片尾例外")
-        result.append({"id": s["id"], "ep": s["ep"], "card": s["card"], "offset": m["sec"] - s["at"],
-                       "action": s["action"], "note": m["note"]})
-    return result
-
-
 def main():
     cli = argparse.ArgumentParser(description="羡阳分镜 · 原稿索引、检查、分卡与离线交付")
     commands = cli.add_subparsers(dest="command", required=True)
-    marks = commands.add_parser("marks", help="核验预演打点版本并定位，不自动改稿")
-    marks.add_argument("reel", type=Path)
-    marks.add_argument("saved", type=Path)
+    lock = commands.add_parser("lock", help="从已确认的设计建立本地项目锁，不覆盖旧锁")
+    lock.add_argument("plan", type=Path)
     for action in ("index", "check", "build"):
         p = commands.add_parser(action)
         p.add_argument("script", type=Path)
         if action != "index":
             p.add_argument("plan", type=Path)
+            p.add_argument("--lock", type=Path)
             p.add_argument("--episodes", type=int, nargs="+")
         if action == "build":
             p.add_argument("--out", type=Path, required=True)
-            p.add_argument("--formats", choices=("director", "preview", "dramart", "jimeng"),
-                           nargs="+", default=["director", "preview"])
+            p.add_argument("--formats", choices=("director", "dramart", "jimeng", "timeline"),
+                           nargs="+", default=["director"])
             p.add_argument("--bindings", type=Path)
     args = cli.parse_args()
-    if args.command == "marks":
-        print(dump(review_marks(load(args.reel), load(args.saved))))
+    if args.command == "lock":
+        profile = continuity.baseline(load(args.plan))
+        dest = args.plan.with_name(continuity.LOCK_NAME)
+        with dest.open("x", encoding="utf-8") as out:
+            out.write(dump(profile))
+        print("已建立本地项目锁：", dest)
         return
     src = read_source(args.script)
     if args.command == "index":
+        tag_index(src)
         print(dump(src))
         return
-    reel = assemble(src, load(args.plan), args.episodes)
+    local_lock = args.plan.with_name(continuity.LOCK_NAME)
+    profile = load(local_lock) if local_lock.exists() else None
+    if local_lock.exists():
+        continuity.validate(profile)
+    if args.lock is not None:
+        chosen = load(args.lock)
+        continuity.validate(chosen)
+        require(profile is None or chosen == profile, "指定锁与底稿同目录的项目锁不同")
+        profile = chosen
+    reel = assemble(src, load(args.plan), args.episodes, profile)
+    print(continuity.status(reel))
     print("\n".join(summary(reel)))
     for ep in reel["episodes"]:
         for s in ep["shots"]:
@@ -265,7 +296,7 @@ def main():
         for name, text in files.items():
             with (args.out / name).open("x", encoding="utf-8", newline="\n") as f:
                 f.write(text)
-        print("本地排练稿，未验证平台或成片：", args.out)
+        print("本地分镜稿，未验证平台或成片：", args.out)
 
 
 if __name__ == "__main__":

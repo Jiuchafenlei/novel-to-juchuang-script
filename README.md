@@ -4,14 +4,14 @@
 
 | 分类 | 当前版本 | 输入与交付 | 技能目录 |
 | --- | --- | --- | --- |
-| [小说转剧本](skills/novel-to-juchuang-script-v14/SKILL.md) | v1.4.3-A 稳定候选版 | 小说或已确认大纲 → 分集方案、火山剧创 TXT；支持只读审稿、指定集局修和断点恢复 | [novel-to-juchuang-script-v14](skills/novel-to-juchuang-script-v14/) |
-| [羡阳分镜](skills/xianyang-storyboard/SKILL.md) | v1.1.1 资产适配版 | 定稿剧本 → 执行分镜、生成卡与离线时间线预演；支持旧卡定位和校时 | [xianyang-storyboard](skills/xianyang-storyboard/) |
-| [羡阳资产](skills/xianyang-assets/SKILL.md) | v1.2 | 剧本或分镜 → 人物造型、场景、道具清单与逐卡参考；可按需准备即梦交接包 | [xianyang-assets](skills/xianyang-assets/) |
+| [小说转剧本](skills/novel-to-juchuang-script-v14/SKILL.md) | v1.4.3-A 稳定候选版 | 小说或已确认大纲 → 分集方案、火山剧创 TXT；支持只读审稿和指定集局修，旧项目沿用已确认版本与断点 | [novel-to-juchuang-script-v14](skills/novel-to-juchuang-script-v14/) |
+| [羡阳分镜](skills/xianyang-storyboard/SKILL.md) | v1.3.2 | 定稿剧本 → 执行分镜与生成卡；区分日常、对峙、打斗、余波，按项目核对模型、画幅与跨卡连戏 | [xianyang-storyboard](skills/xianyang-storyboard/) |
+| [羡阳资产](skills/xianyang-assets/SKILL.md) | v1.2 | 剧本或分镜 → 人物造型、场景、道具清单与提示词；明确要求生图时才生成原图，分类交付本地待审 | [xianyang-assets](skills/xianyang-assets/) |
 
 ## 安装
 
 1. [下载仓库 ZIP](https://github.com/Jiuchafenlei/novel-to-juchuang-script/archive/refs/heads/main.zip)，解压后打开 [skills](skills/)。将需要的技能目录整体放入客户端的技能目录，例如 Codex 的 `~/.codex/skills/`。保留原目录名和文件结构。
-2. **使用资产脚本时，同时安装本仓库的分镜版。** `xianyang-assets` 和 `xianyang-storyboard` 必须在同一层级。此版分镜会逐镜核对可见素材，支持显式素材标记。
+2. **使用资产脚本时，同时安装本仓库的分镜版。** `xianyang-assets` 和 `xianyang-storyboard` 必须在同一层级。旧项目如需离线时间线预演，可单独取用 [分镜 v1.1.1 资产适配版](https://github.com/Jiuchafenlei/novel-to-juchuang-script/tree/009fc122a106c28727aac4b545b12d8e342e0e35/skills/xianyang-storyboard)，不要混装两版脚本。
 3. 本地脚本使用 Python 3.10 或更高版本。资产图片检查与打包还需 Pillow，可用 `python -m pip install Pillow` 安装。只做文本改编、拆镜和清单提取无需生图服务。
 4. 资产说明中引用的 `new-api-image`、`jimeng-studio` 是可选的外部技能，不随本仓库分发。需要生图或同步即梦时才单独配置。请将原文、项目数据、密钥和交付稿保存在仓库外。
 

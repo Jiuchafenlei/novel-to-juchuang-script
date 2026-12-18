@@ -6,6 +6,9 @@ import math
 import re
 from pathlib import Path
 
+from combat import enhance
+import continuity
+
 
 def require(test, message):
     if not test:
@@ -69,7 +72,7 @@ def read_source(path):
     return data
 
 
-def pack(shots, low, high, asset_limit=None):
+def pack(shots, low, high, asset_limit=None, fight_limit=None):
     """DP over prefixes. A hard boundary may never be crossed."""
     n = len(shots)
     require(shots[-1]["cut"] != "hold", shots[-1]["id"] + " 场末不能禁止分卡")
@@ -78,13 +81,16 @@ def pack(shots, low, high, asset_limit=None):
         if i not in best:
             continue
         duration = 0
+        ceiling = high
         assets = set()
         for j in range(i, n):
             s = shots[j]
             duration += s["sec"]
             assets.update(s["assets"])
             bill = math.ceil(duration)
-            if bill > high or (asset_limit and len(assets) > asset_limit):
+            if fight_limit and s.get("mode") == "打斗":
+                ceiling = fight_limit
+            if bill > ceiling or (asset_limit and len(assets) > asset_limit):
                 break
             if bill >= low and s["cut"] != "hold":
                 normal = s["cut"] == "ok" and j < n - 1
@@ -95,7 +101,8 @@ def pack(shots, low, high, asset_limit=None):
             if s["cut"] == "force":
                 break
     if n not in best:
-        raise ValueError(f"{shots[max(best)]['id']} 起无法继续分卡：检查 {low} 至 {high} 秒、素材上限和切点；未自动改秒数")
+        detail = f"、含打斗卡不超过 {fight_limit} 秒" if fight_limit else ""
+        raise ValueError(f"{shots[max(best)]['id']} 起无法继续分卡：检查 {low} 至 {high} 秒{detail}、素材上限和切点；未自动改秒数")
     cards = []
     while n:
         start = best[n][1]
@@ -176,7 +183,8 @@ def resolve_scene(scene, source, cps, pause):
                 left, right = 0, len(text)
             require(left == offset and left < right <= len(text), f"{uid} L{line} 拆句应从 {offset} 起，全文 {len(text)} 字")
             direction = continuation(original["direction"]) if left else original["direction"]
-            dialogue.append({**original, "text": text[left:right], "offset": left, "direction": direction})
+            dialogue.append({"line": line, "speaker": original["speaker"], "direction": direction,
+                             "text": text[left:right], "offset": left})
             offset = right
             if offset == len(text):
                 progress += 1
@@ -184,6 +192,7 @@ def resolve_scene(scene, source, cps, pause):
         s.update(scene=scene["scene"], place=source["place"], dialogue=dialogue, issues=[],
                  stage=scene["stage"], layout=layout, literals=literals,
                  light=scene["light"], cast=source.get("cast", ""))
+        enhance(s)
         s["assets"] = sorted(set([s["place"], *s["people"], *s["props"]]))
         if dialogue:
             count = sum(c.isalnum() for d in dialogue for c in d["text"])
@@ -200,7 +209,7 @@ def resolve_scene(scene, source, cps, pause):
     return shots
 
 
-def assemble(source, design, episodes=None):
+def assemble(source, design, episodes=None, profile=None):
     design = copy.deepcopy(design)
     require(design.get("source_sha256") == source["source_sha256"], "原稿 SHA256 不一致，请先核对版本及原文行号")
     for key in ("title", "style", "ratio"):
@@ -210,6 +219,10 @@ def assemble(source, design, episodes=None):
     low = design.get("min_seconds", 1)
     limit = design.get("max_assets")
     require(type(high) is int and type(low) is int and 1 <= low <= high, "卡长上下限须为正整数且有序")
+    fight_limit = design.get("fight_max_seconds")
+    require(fight_limit is None or type(fight_limit) is int and low <= fight_limit <= high,
+            "含打斗卡的上限须在本项目允许范围内")
+    continuity.check(design, profile)
     require(limit is None or type(limit) is int and limit > 0, "max_assets 须为正整数")
     cps = number(design.get("cps", 5), "cps", .1)
     pause = number(design.get("pause", .5), "pause")
@@ -231,7 +244,7 @@ def assemble(source, design, episodes=None):
     for scene, src in zip(selected, scenes):
         ep = eps.setdefault(scene["ep"], {"ep": scene["ep"], "shots": [], "cards": [], "sec": 0})
         shots = resolve_scene(scene, src, cps, pause)
-        for group in pack(shots, low, high, limit):
+        for group in pack(shots, low, high, limit, fight_limit):
             card = len(ep["cards"]) + 1
             seconds = sum(s["sec"] for s in group)
             ep["cards"].append({"card": card, "sec": seconds, "bill": math.ceil(seconds),
@@ -242,6 +255,7 @@ def assemble(source, design, episodes=None):
                 ep["shots"].append(s)
                 by_id[s["id"]] = s
     reel.update(episodes=list(eps.values()), windows=[])
+    continuity.attach(reel, profile)
     for w in design.get("windows", []):
         label = field(w, "label", "限时动作")
         require(w["from"] in shot_eps and w["to"] in shot_eps, label + " 计时端点未找到，请核对镜号与选集范围")

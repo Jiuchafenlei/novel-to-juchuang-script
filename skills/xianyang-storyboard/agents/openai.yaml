@@ -1,4 +1,4 @@
 interface:
   display_name: "羡阳分镜"
-  short_description: "按定稿拆短剧分镜，处理跨卡连戏、校时、局部返修与离线剪辑预演"
-  default_prompt: "用 $xianyang-storyboard 按我给的定稿做导演分镜，保留原对白，核对连戏并交付可预演的本地稿。"
+  short_description: "按定稿拆短剧分镜，处理跨卡连戏、校时、局部返修与打戏提示词优化"
+  default_prompt: "用 $xianyang-storyboard 按我给的定稿做导演分镜，保留原对白，核对连戏并交付本地分镜稿。"
